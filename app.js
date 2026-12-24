@@ -1,4 +1,5 @@
 const HISTORY_KEY = "snack_history";
+const SNACK_TIMES_KEY = "snack_times";
 const SETTINGS_KEY = "snack_settings";
 const PERIOD_DEFAULT = 7;
 const MAX_DAILY_SNACK_COUNT = 20;
@@ -19,6 +20,16 @@ const KST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short",
 });
 const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger"];
+const MIN_DAYS_FOR_WEEKDAY_HABIT = 7;
+const MIN_SNACKS_FOR_TIME_HABIT = 5;
+const TIME_SLOTS = [
+  { label: "새벽 (0~6시)", endHour: 6 },
+  { label: "오전 (6~11시)", endHour: 11 },
+  { label: "점심 (11~14시)", endHour: 14 },
+  { label: "오후 (14~18시)", endHour: 18 },
+  { label: "저녁 (18~21시)", endHour: 21 },
+  { label: "밤 (21~24시)", endHour: 24 },
+];
 const DEFAULT_SETTINGS = {
   dailyGoal: 3,
   characterType: "cat",
@@ -28,11 +39,14 @@ const DEFAULT_SETTINGS = {
 const state = {
   period: PERIOD_DEFAULT,
   history: loadSnackHistory(),
+  // 날짜별 먹은 시각(ISO 문자열) 목록. 기능 추가 전 기록은 시각이 없어 횟수보다 적을 수 있다.
+  snackTimes: loadSnackTimes(),
   settings: loadSnackSettings(),
 };
 let greetingAutoRefreshTimerId = null;
 let lastRenderedGreetingMessage = "";
 let lastRenderedDateKey = "";
+let habitShare = null;
 
 const levelMessages = {
   0: "오늘은 아직 간식 전이에요.",
@@ -158,6 +172,12 @@ const avgCount = document.getElementById("avgCount");
 const maxDay = document.getElementById("maxDay");
 const minDay = document.getElementById("minDay");
 
+const habitGoal = document.getElementById("habitGoal");
+const habitWeekday = document.getElementById("habitWeekday");
+const habitTimeSlot = document.getElementById("habitTimeSlot");
+const shareHabitBtn = document.getElementById("shareHabitBtn");
+const shareStatus = document.getElementById("shareStatus");
+
 const dailyGoalSelect = document.getElementById("dailyGoalSelect");
 const characterTypeSelect = document.getElementById("characterTypeSelect");
 const themeSelect = document.getElementById("themeSelect");
@@ -211,6 +231,7 @@ function bindEvents() {
     });
   });
 
+  shareHabitBtn.addEventListener("click", shareHabit);
   document.getElementById("saveSettingsBtn").addEventListener("click", saveSettingsFromForm);
   document.getElementById("clearAllBtn").addEventListener("click", clearAllHistory);
   characterTypeSelect.addEventListener("change", () => {
@@ -307,7 +328,9 @@ function clearAllHistory() {
     return;
   }
   state.history = {};
+  state.snackTimes = {};
   saveSnackHistory();
+  saveSnackTimes();
   renderMain();
   renderHistory();
   settingsStatus.textContent = "전체 기록을 초기화했어요.";
@@ -345,7 +368,9 @@ function resetTodayCount() {
   if (!window.confirm("오늘 기록을 0으로 초기화할까요?")) {
     return;
   }
-  state.history[getKSTDateKey()] = 0;
+  const today = getKSTDateKey();
+  state.history[today] = 0;
+  delete state.snackTimes[today];
   persistAndRender();
 }
 
@@ -390,6 +415,14 @@ function saveSnackHistory() {
   return writeStorageJson(HISTORY_KEY, state.history);
 }
 
+function loadSnackTimes() {
+  return sanitizeSnackTimesObject(readStorageJson(SNACK_TIMES_KEY));
+}
+
+function saveSnackTimes() {
+  return writeStorageJson(SNACK_TIMES_KEY, state.snackTimes);
+}
+
 function loadSnackSettings() {
   const parsed = readStorageJson(SETTINGS_KEY);
   return sanitizeSettingsObject(parsed);
@@ -409,15 +442,36 @@ function getTodayCount() {
 }
 
 function updateTodayCount(delta) {
-  const today = getKSTDateKey();
+  const now = new Date();
+  const today = getKSTDateKey(now);
   const currentCount = sanitizeSnackCount(state.history[today] || 0);
   const nextCount = clampNumber(currentCount + delta, 0, MAX_DAILY_SNACK_COUNT);
   state.history[today] = nextCount;
+  if (nextCount > currentCount) {
+    recordSnackTime(today, now);
+  } else if (nextCount < currentCount) {
+    removeLastSnackTime(today);
+  }
   persistAndRender();
+}
+
+function recordSnackTime(dateKey, date) {
+  const times = state.snackTimes[dateKey] || [];
+  state.snackTimes[dateKey] = [...times, date.toISOString()];
+}
+
+function removeLastSnackTime(dateKey) {
+  const times = (state.snackTimes[dateKey] || []).slice(0, -1);
+  if (times.length > 0) {
+    state.snackTimes[dateKey] = times;
+  } else {
+    delete state.snackTimes[dateKey];
+  }
 }
 
 function persistAndRender() {
   saveSnackHistory();
+  saveSnackTimes();
   renderMain();
   if (historyView.classList.contains("view-active")) {
     renderHistory();
@@ -534,13 +588,12 @@ function getTimeBasedGreetingMessage() {
   return "좋은 저녁입니다.\n오늘 하루도 잘 마무리 하세요!!";
 }
 
-function getKSTHour() {
-  const now = new Date();
+function getKSTHour(date = new Date()) {
   const kstHourText = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     hour: "2-digit",
     hour12: false,
-  }).format(now);
+  }).format(date);
   return clampNumber(Number.parseInt(kstHourText, 10), 0, 23);
 }
 
@@ -860,8 +913,10 @@ function getRecentDaysData(days) {
 
 function renderHistory() {
   const data = getRecentDaysData(state.period);
+  const habit = getHabitSummary(data);
   renderChart(data);
-  renderSummary(data);
+  renderSummary(data, habit.average);
+  renderHabit(habit);
 }
 
 function renderChart(data) {
@@ -918,6 +973,26 @@ function sanitizeHistoryObject(rawHistory) {
   return normalized;
 }
 
+function sanitizeSnackTimesObject(rawTimes) {
+  if (!rawTimes || typeof rawTimes !== "object") {
+    return {};
+  }
+
+  const normalized = {};
+  Object.entries(rawTimes).forEach(([key, value]) => {
+    if (!DATE_KEY_PATTERN.test(key) || !Array.isArray(value)) {
+      return;
+    }
+    const times = value
+      .filter((time) => typeof time === "string" && !Number.isNaN(Date.parse(time)))
+      .slice(0, MAX_DAILY_SNACK_COUNT);
+    if (times.length > 0) {
+      normalized[key] = times;
+    }
+  });
+  return normalized;
+}
+
 function sanitizeSettingsObject(rawSettings) {
   const source = rawSettings && typeof rawSettings === "object" ? rawSettings : {};
   const dailyGoalSource = source.dailyGoal ?? DEFAULT_SETTINGS.dailyGoal;
@@ -949,16 +1024,217 @@ function writeStorageJson(key, value) {
   }
 }
 
-function renderSummary(data) {
+function getHabitSummary(data) {
+  // 앱을 쓰기 전 날짜까지 0회로 계산하면 평균이 왜곡되므로 첫 기록일부터 집계한다.
+  const firstKey = Object.keys(state.history).sort()[0];
+  const trackedDays = firstKey ? data.filter((item) => item.key >= firstKey) : [];
+  const dayCount = trackedDays.length;
+  const total = trackedDays.reduce((acc, item) => acc + item.count, 0);
+  const goal = state.settings.dailyGoal;
+
+  return {
+    dayCount,
+    goal,
+    average: dayCount > 0 ? total / dayCount : 0,
+    goalDays: trackedDays.filter((item) => item.count <= goal).length,
+    topWeekday: getTopWeekdayText(trackedDays),
+    topTimeSlot: getTopTimeSlotText(trackedDays),
+  };
+}
+
+function getTopWeekdayText(trackedDays) {
+  if (trackedDays.length < MIN_DAYS_FOR_WEEKDAY_HABIT) {
+    return null;
+  }
+  const groups = new Map();
+  trackedDays.forEach((item) => {
+    const weekday = KST_WEEKDAY_FORMATTER.format(new Date(`${item.key}T12:00:00+09:00`));
+    const group = groups.get(weekday) || { total: 0, days: 0 };
+    groups.set(weekday, { total: group.total + item.count, days: group.days + 1 });
+  });
+  // 기간에 따라 요일별 일수가 다르므로 합계가 아닌 평균으로 비교한다.
+  const averages = Array.from(groups, ([weekday, group]) => [`${weekday}요일`, group.total / group.days]);
+  return getTopLabels(averages);
+}
+
+function getTopTimeSlotText(trackedDays) {
+  const slotCounts = TIME_SLOTS.map((slot) => [slot.label, 0]);
+  let timedCount = 0;
+  trackedDays.forEach((item) => {
+    (state.snackTimes[item.key] || []).forEach((time) => {
+      const hour = getKSTHour(new Date(time));
+      slotCounts[TIME_SLOTS.findIndex((slot) => hour < slot.endHour)][1] += 1;
+      timedCount += 1;
+    });
+  });
+  return timedCount < MIN_SNACKS_FOR_TIME_HABIT ? null : getTopLabels(slotCounts);
+}
+
+function getTopLabels(entries) {
+  const topValue = Math.max(...entries.map(([, value]) => value));
+  if (topValue <= 0) {
+    return "먹은 간식이 없어요";
+  }
+  const labels = entries.filter(([, value]) => value === topValue).map(([label]) => label);
+  return labels.length <= 2 ? labels.join(", ") : "고르게 먹는 편";
+}
+
+function renderHabit(summary) {
+  const hasData = summary.dayCount > 0;
+  habitGoal.textContent = hasData ? `${summary.dayCount}일 중 ${summary.goalDays}일` : "-";
+  habitWeekday.textContent = summary.topWeekday ?? `${MIN_DAYS_FOR_WEEKDAY_HABIT}일 이상 기록하면 보여요`;
+  habitTimeSlot.textContent = summary.topTimeSlot ?? `시각이 ${MIN_SNACKS_FOR_TIME_HABIT}회 이상 쌓이면 보여요`;
+  shareHabitBtn.disabled = !hasData;
+  shareStatus.textContent = hasData ? "" : "간식을 기록하면 습관을 공유할 수 있어요.";
+
+  // 공유 창은 버튼을 누른 직후에만 열 수 있어 이미지를 미리 만들어 둔다.
+  const content = hasData ? getHabitShareContent(summary) : null;
+  habitShare = content && { content, imagePromise: createHabitImage(content).catch(() => null) };
+}
+
+function getHabitShareContent(summary) {
+  const type = state.settings.characterType;
+  const name = characterLabels[type].replace(/\s*\(.*\)$/, "");
+  // 이름의 마지막 글자에 받침이 있으면 "과", 없으면 "와"를 붙인다.
+  const particle = (name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? "과" : "와";
+  const rows = [
+    ["하루 평균", `${summary.average.toFixed(1)}회`],
+    [`목표(${summary.goal}회) 지킨 날`, `${summary.dayCount}일 중 ${summary.goalDays}일`],
+  ];
+  if (summary.topWeekday) {
+    rows.push(["많이 먹는 요일", summary.topWeekday]);
+  }
+  if (summary.topTimeSlot) {
+    rows.push(["자주 먹는 시간", summary.topTimeSlot]);
+  }
+  return {
+    title: `${name}${particle} 함께한 ${summary.dayCount}일`,
+    rows,
+    imageSrc: buildCharacterSvgDataUri(Math.round(summary.average), type),
+  };
+}
+
+async function createHabitImage({ title, rows, imageSrc }) {
+  const width = 1080;
+  const imageSize = 480;
+  const rowHeight = 104;
+  const rowsTop = 830;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = rowsTop + rows.length * rowHeight + 130;
+  const context = canvas.getContext("2d");
+
+  const titleFont = '64px "Jua", sans-serif';
+  const labelFont = '500 38px "IBM Plex Sans KR", sans-serif';
+  const valueFont = '700 42px "IBM Plex Sans KR", sans-serif';
+  const character = new Image();
+  character.src = imageSrc;
+  await Promise.all([
+    character.decode(),
+    // 글꼴을 못 불러와도 기본 글꼴로 이미지를 만든다.
+    Promise.all([
+      document.fonts.load(titleFont, `${title}나의 간식 습관`),
+      document.fonts.load(labelFont, rows.map(([label]) => label).join("")),
+      document.fonts.load(valueFont, rows.map(([, value]) => value).join("")),
+    ]).catch(() => {}),
+  ]);
+
+  context.fillStyle = "#fff3e2";
+  context.fillRect(0, 0, width, canvas.height);
+
+  context.textAlign = "center";
+  context.fillStyle = "#b8652a";
+  context.font = '42px "Jua", sans-serif';
+  context.fillText("나의 간식 습관", width / 2, 110);
+  context.fillStyle = "#5a2f14";
+  context.font = titleFont;
+  context.fillText(title, width / 2, 195);
+
+  const imageLeft = (width - imageSize) / 2;
+  context.save();
+  if (context.roundRect) {
+    context.beginPath();
+    context.roundRect(imageLeft, 270, imageSize, imageSize, 48);
+    context.clip();
+  }
+  context.drawImage(character, imageLeft, 270, imageSize, imageSize);
+  context.restore();
+
+  rows.forEach(([label, value], index) => {
+    const top = rowsTop + index * rowHeight;
+    context.fillStyle = "#f0dcc4";
+    context.fillRect(90, top - 12, width - 180, 2);
+    context.textAlign = "left";
+    context.fillStyle = "#80695a";
+    context.font = labelFont;
+    context.fillText(label, 90, top + 54);
+    context.textAlign = "right";
+    context.fillStyle = "#473226";
+    context.font = valueFont;
+    context.fillText(value, width - 90, top + 54);
+  });
+
+  context.textAlign = "center";
+  context.fillStyle = "#b8652a";
+  context.font = '36px "Jua", sans-serif';
+  context.fillText("Snack Buddy", width / 2, canvas.height - 50);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  return blob && new File([blob], "snack-habit.png", { type: "image/png" });
+}
+
+async function shareHabit() {
+  if (!habitShare) {
+    return;
+  }
+  const { content, imagePromise } = habitShare;
+  const text = [content.title, ...content.rows.map(([label, value]) => `${label}: ${value}`)].join("\n");
+  shareHabitBtn.disabled = true;
+  shareStatus.textContent = "";
+
+  try {
+    const image = await imagePromise;
+    if (image && navigator.canShare?.({ files: [image] })) {
+      await navigator.share({ files: [image] });
+    } else if (navigator.share) {
+      await navigator.share({ text });
+    } else if (image) {
+      downloadFile(image);
+      shareStatus.textContent = "공유용 이미지를 저장했어요.";
+    } else {
+      await navigator.clipboard.writeText(text);
+      shareStatus.textContent = "습관 요약을 복사했어요. 원하는 곳에 붙여넣어 주세요.";
+    }
+  } catch (error) {
+    // 사용자가 공유 창을 닫은 경우는 오류가 아니다.
+    if (error?.name !== "AbortError") {
+      shareStatus.textContent = "공유하지 못했어요. 다시 시도해 주세요.";
+    }
+  } finally {
+    shareHabitBtn.disabled = !habitShare;
+  }
+}
+
+function downloadFile(file) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderSummary(data, average) {
   const total = data.reduce((acc, curr) => acc + curr.count, 0);
-  const avg = total / data.length;
   const maxValue = Math.max(...data.map((item) => item.count));
   const minValue = Math.min(...data.map((item) => item.count));
   const max = data.find((item) => item.count === maxValue);
   const min = data.find((item) => item.count === minValue);
 
   totalCount.textContent = `${total}회`;
-  avgCount.textContent = `${avg.toFixed(1)}회`;
+  avgCount.textContent = `${average.toFixed(1)}회`;
   maxDay.textContent = `${max.label} / ${maxValue}회`;
   minDay.textContent = `${min.label} / ${minValue}회`;
 }

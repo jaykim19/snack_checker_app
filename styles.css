@@ -837,6 +837,35 @@ button:disabled {
   box-shadow: 0 6px 14px rgba(80, 51, 30, 0.06);
 }
 
+.habit-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.habit-list {
+  margin: 8px 0 16px;
+}
+
+.habit-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.habit-row dt {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.habit-row dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  word-break: keep-all;
+}
+
 .field-label {
   display: block;
   margin-top: 12px;

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./images/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#fff6ea" />
-  <link rel="stylesheet" href="./styles.css?v=20260507" />
+  <link rel="stylesheet" href="./styles.css?v=20261225b" />
 </head>
 
 <body>
@@ -97,6 +97,26 @@
           <p class="summary-title">가장 적게 먹은 날</p>
           <p id="minDay">-</p>
         </article>
+      </section>
+
+      <section class="counter-card" aria-label="간식 습관 요약">
+        <h3 class="habit-title">나의 간식 습관</h3>
+        <dl class="habit-list">
+          <div class="habit-row">
+            <dt>목표 지킨 날</dt>
+            <dd id="habitGoal">-</dd>
+          </div>
+          <div class="habit-row">
+            <dt>많이 먹는 요일</dt>
+            <dd id="habitWeekday">-</dd>
+          </div>
+          <div class="habit-row">
+            <dt>자주 먹는 시간</dt>
+            <dd id="habitTimeSlot">-</dd>
+          </div>
+        </dl>
+        <button id="shareHabitBtn" class="primary" type="button">습관 공유하기</button>
+        <p id="shareStatus" class="subtle" role="status"></p>
       </section>
     </section>
 
@@ -209,7 +229,7 @@
       document.addEventListener("gestureend", (event) => event.preventDefault(), { passive: false });
     })();
   </script>
-  <script src="./app.js?v=20260507"></script>
+  <script src="./app.js?v=20261225b"></script>
 </body>
 
 </html>
