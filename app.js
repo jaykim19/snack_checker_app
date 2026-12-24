@@ -21,7 +21,7 @@ const KST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
 });
 const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger"];
 const MIN_DAYS_FOR_WEEKDAY_HABIT = 7;
-const MIN_SNACKS_FOR_TIME_HABIT = 5;
+const MIN_SNACKS_FOR_TIME_HABIT = 3;
 const TIME_SLOTS = [
   { label: "새벽 (0~6시)", endHour: 6 },
   { label: "오전 (6~11시)", endHour: 11 },
