@@ -1083,7 +1083,7 @@ function renderHabit(summary) {
   const hasData = summary.dayCount > 0;
   habitGoal.textContent = hasData ? `${summary.dayCount}일 중 ${summary.goalDays}일` : "-";
   habitWeekday.textContent = summary.topWeekday ?? `${MIN_DAYS_FOR_WEEKDAY_HABIT}일 이상 기록하면 보여요`;
-  habitTimeSlot.textContent = summary.topTimeSlot ?? `시각이 ${MIN_SNACKS_FOR_TIME_HABIT}회 이상 쌓이면 보여요`;
+  habitTimeSlot.textContent = summary.topTimeSlot ?? `${MIN_SNACKS_FOR_TIME_HABIT}회 이상 쌓이면 보여요`;
   shareHabitBtn.disabled = !hasData;
   shareStatus.textContent = hasData ? "" : "간식을 기록하면 습관을 공유할 수 있어요.";
 
@@ -1102,10 +1102,10 @@ function getHabitShareContent(summary) {
     [`목표(${summary.goal}회) 지킨 날`, `${summary.dayCount}일 중 ${summary.goalDays}일`],
   ];
   if (summary.topWeekday) {
-    rows.push(["많이 먹는 요일", summary.topWeekday]);
+    rows.push(["많이 먹은 요일", summary.topWeekday]);
   }
   if (summary.topTimeSlot) {
-    rows.push(["자주 먹는 시간", summary.topTimeSlot]);
+    rows.push(["자주 먹은 시간", summary.topTimeSlot]);
   }
   return {
     title: `${name}${particle} 함께한 ${summary.dayCount}일`,
