@@ -1036,7 +1036,7 @@ function getHabitSummary(data) {
     dayCount,
     goal,
     average: dayCount > 0 ? total / dayCount : 0,
-    goalDays: trackedDays.filter((item) => item.count <= goal).length,
+    goalDays: trackedDays.filter((item) => item.count > 0 && item.count <= goal).length,
     topWeekday: getTopWeekdayText(trackedDays),
     topTimeSlot: getTopTimeSlotText(trackedDays),
   };
