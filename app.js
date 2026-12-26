@@ -19,7 +19,7 @@ const KST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   weekday: "short",
 });
-const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger"];
+const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger", "sheep", "pig"];
 const MIN_DAYS_FOR_WEEKDAY_HABIT = 7;
 const MIN_SNACKS_FOR_TIME_HABIT = 3;
 const TIME_SLOTS = [
@@ -80,6 +80,8 @@ const characterLabels = {
   kai: "카이 (남)",
   monkey: "몽키키",
   tiger: "타로",
+  sheep: "미미",
+  pig: "찡찡이",
 };
 
 const CAT_IMAGE_LEVEL_THRESHOLDS = [
@@ -150,6 +152,22 @@ const TIGER_IMAGE_LEVEL_THRESHOLDS = [
   { minCount: 8, level: 5 },
   { minCount: 10, level: 6 },
   { minCount: 12, level: 7 },
+];
+
+const SHEEP_IMAGE_LEVEL_THRESHOLDS = [
+  { minCount: 0, level: 1 },
+  { minCount: 2, level: 2 },
+  { minCount: 4, level: 3 },
+  { minCount: 6, level: 4 },
+  { minCount: 8, level: 5 },
+];
+
+const PIG_IMAGE_LEVEL_THRESHOLDS = [
+  { minCount: 0, level: 1 },
+  { minCount: 2, level: 2 },
+  { minCount: 4, level: 3 },
+  { minCount: 6, level: 4 },
+  { minCount: 8, level: 5 },
 ];
 
 const mainView = document.getElementById("mainView");
@@ -620,6 +638,12 @@ function buildCharacterSvgDataUri(count, rawType) {
   if (type === "tiger") {
     return getTigerImagePathByCount(count);
   }
+  if (type === "sheep") {
+    return getSheepImagePathByCount(count);
+  }
+  if (type === "pig") {
+    return getPigImagePathByCount(count);
+  }
   const palette = characterPalettes[type];
   const level = getCharacterLevel(count);
   const { baseLevel, nextLevel, ratio } = getGrowthStage(count);
@@ -754,6 +778,16 @@ function getMonkeyImagePathByCount(count) {
 function getTigerImagePathByCount(count) {
   const imageLevel = getImageLevelByThresholds(count, TIGER_IMAGE_LEVEL_THRESHOLDS);
   return `images/characters/tiger/tiger_lv${imageLevel}.png`;
+}
+
+function getSheepImagePathByCount(count) {
+  const imageLevel = getImageLevelByThresholds(count, SHEEP_IMAGE_LEVEL_THRESHOLDS);
+  return `images/characters/sheep/sheep_lv${imageLevel}.png`;
+}
+
+function getPigImagePathByCount(count) {
+  const imageLevel = getImageLevelByThresholds(count, PIG_IMAGE_LEVEL_THRESHOLDS);
+  return `images/characters/pig/pig_lv${imageLevel}.png`;
 }
 
 function getImageLevelByThresholds(count, thresholds) {
