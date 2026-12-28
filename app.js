@@ -1064,15 +1064,13 @@ function getHabitSummary(data) {
   const trackedDays = firstKey ? data.filter((item) => item.key >= firstKey) : [];
   const dayCount = trackedDays.length;
   const total = trackedDays.reduce((acc, item) => acc + item.count, 0);
-  const goal = state.settings.dailyGoal;
 
   return {
+    periodDays: data.length,
     dayCount,
-    goal,
     average: dayCount > 0 ? total / dayCount : 0,
     // 앱을 열기만 해도 오늘이 0회로 저장되므로, 실제로 간식을 먹은 날만 센다.
     snackDays: trackedDays.filter((item) => item.count > 0).length,
-    goalDays: trackedDays.filter((item) => item.count > 0 && item.count <= goal).length,
     topWeekday: getTopWeekdayText(trackedDays),
     topTimeSlot: getTopTimeSlotText(trackedDays),
   };
@@ -1116,8 +1114,8 @@ function getTopLabels(entries) {
 }
 
 function renderHabit(summary) {
-  const hasData = summary.snackDays > 0;
-  habitGoal.textContent = hasData ? `${summary.snackDays}일 중 ${summary.goalDays}일` : "-";
+  const hasData = summary.dayCount > 0;
+  habitGoal.textContent = hasData ? `${summary.periodDays}일 중 ${summary.snackDays}일` : "-";
   habitWeekday.textContent = summary.topWeekday ?? `${MIN_DAYS_FOR_WEEKDAY_HABIT}일 이상 기록하면 보여요`;
   habitTimeSlot.textContent = summary.topTimeSlot ?? `${MIN_SNACKS_FOR_TIME_HABIT}회 이상 쌓이면 보여요`;
   shareHabitBtn.disabled = !hasData;
@@ -1135,7 +1133,7 @@ function getHabitShareContent(summary) {
   const particle = (name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? "과" : "와";
   const rows = [
     ["하루 평균", `${summary.average.toFixed(1)}회`],
-    [`목표(${summary.goal}회) 지킨 날`, `${summary.snackDays}일 중 ${summary.goalDays}일`],
+    ["간식 먹은 날", `${summary.periodDays}일 중 ${summary.snackDays}일`],
   ];
   if (summary.topWeekday) {
     rows.push(["많이 먹은 요일", summary.topWeekday]);
