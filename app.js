@@ -1,6 +1,7 @@
 const HISTORY_KEY = "snack_history";
 const SNACK_TIMES_KEY = "snack_times";
 const SETTINGS_KEY = "snack_settings";
+const BACKUP_VERSION = 1;
 const PERIOD_DEFAULT = 7;
 const MAX_DAILY_SNACK_COUNT = 20;
 const MAX_DAILY_GOAL = 10;
@@ -251,6 +252,14 @@ function bindEvents() {
 
   shareHabitBtn.addEventListener("click", shareHabit);
   document.getElementById("saveSettingsBtn").addEventListener("click", saveSettingsFromForm);
+  document.getElementById("backupDataBtn").addEventListener("click", backupData);
+  const restoreFile = document.getElementById("restoreDataFile");
+  document.getElementById("restoreDataBtn").addEventListener("click", () => restoreFile.click());
+  restoreFile.addEventListener("change", () => {
+    const file = restoreFile.files[0];
+    restoreFile.value = "";
+    if (file) restoreData(file);
+  });
   document.getElementById("clearAllBtn").addEventListener("click", clearAllHistory);
   characterTypeSelect.addEventListener("change", () => {
     updateSettingsCharacterPreview(characterTypeSelect.value);
@@ -341,6 +350,107 @@ function saveSettingsFromForm() {
   settingsStatus.textContent = "설정 저장 완료";
 }
 
+function backupData() {
+  try {
+    const now = new Date();
+    const backup = {
+      version: BACKUP_VERSION,
+      exportedAt: now.toISOString(),
+      history: state.history,
+      snackTimes: state.snackTimes,
+      settings: state.settings,
+    };
+    const file = new File([JSON.stringify(backup, null, 2)], `snack-backup-${getKSTDateKey(now)}.json`, {
+      type: "application/json",
+    });
+    downloadFile(file);
+    settingsStatus.textContent = "백업 파일 다운로드를 요청했어요.";
+  } catch {
+    settingsStatus.textContent = "백업 파일을 만들거나 다운로드할 수 없어요. 브라우저의 다운로드 설정을 확인해 주세요.";
+  }
+}
+
+function isValidBackup(backup) {
+  const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const isTimestamp = (value) =>
+    typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  if (!isRecord(backup) || backup.version !== BACKUP_VERSION || !isTimestamp(backup.exportedAt)) {
+    return false;
+  }
+  const { history, snackTimes, settings } = backup;
+  if (!isRecord(history) || !isRecord(snackTimes) || !isRecord(settings)) return false;
+  const { dailyGoal, characterType, theme } = settings;
+  if (!Number.isInteger(dailyGoal) || dailyGoal < 0 || dailyGoal > MAX_DAILY_GOAL ||
+      !CHARACTER_TYPES.includes(characterType) || !["light", "dark"].includes(theme)) {
+    return false;
+  }
+  for (const [day, count] of Object.entries(history)) {
+    if (!DATE_KEY_PATTERN.test(day) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0, 10) !== day ||
+        !Number.isInteger(count) || count < 0 || count > MAX_DAILY_SNACK_COUNT) {
+      return false;
+    }
+  }
+  // 시각 기록 기능이 없던 때의 데이터는 횟수보다 시각이 적을 수 있다.
+  return Object.entries(snackTimes).every(([day, times]) =>
+    Object.hasOwn(history, day) && Array.isArray(times) && times.length <= history[day] &&
+    times.every((time) => isTimestamp(time) && getKSTDateKey(new Date(time)) === day)
+  );
+}
+
+function saveRestoredData({ history, snackTimes, settings }) {
+  const entries = [[HISTORY_KEY, history], [SNACK_TIMES_KEY, snackTimes], [SETTINGS_KEY, settings]];
+  const previous = entries.map(([key]) => localStorage.getItem(key));
+  let written = 0;
+  try {
+    for (const [key, value] of entries) {
+      localStorage.setItem(key, JSON.stringify(value));
+      written++;
+    }
+  } catch (error) {
+    // 일부 항목만 저장됐다면 역순으로 이전 값을 복구한다.
+    for (let i = written - 1; i >= 0; i--) {
+      const [key] = entries[i];
+      if (previous[i] === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous[i]);
+    }
+    throw error;
+  }
+  Object.assign(state, { history, snackTimes, settings });
+}
+
+async function restoreData(file) {
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch {
+    settingsStatus.textContent = "파일을 읽을 수 없어요. JSON 백업 파일을 선택해 주세요.";
+    return;
+  }
+  if (!isValidBackup(backup)) {
+    settingsStatus.textContent = "백업 내용이 올바르지 않거나 지원하지 않는 버전이에요.";
+    return;
+  }
+  const date = getKSTDateKey(new Date(backup.exportedAt));
+  const days = Object.keys(backup.history).length;
+  const summary = days ? `간식 기록 ${days}일분` : "기록이 없어 현재 기록이 모두 삭제됩니다.";
+  if (!window.confirm(`${date} 백업을 복원할까요?\n${summary}\n\n현재 간식 기록과 설정 전체가 백업 내용으로 교체됩니다.`)) {
+    settingsStatus.textContent = "복원을 취소했어요.";
+    return;
+  }
+  try {
+    saveRestoredData({ ...backup, settings: sanitizeSettingsObject(backup.settings) });
+  } catch {
+    settingsStatus.textContent = "복원하지 못했어요. 브라우저 저장 공간과 접근 권한을 확인해 주세요.";
+    return;
+  }
+  applyTheme();
+  renderMain();
+  renderHistory();
+  renderSettings();
+  settingsStatus.textContent = "간식 기록과 설정을 복원했어요.";
+}
+
 function clearAllHistory() {
   if (!window.confirm("모든 날짜의 간식 기록을 삭제할까요?")) {
     return;
@@ -357,7 +467,7 @@ function clearAllHistory() {
 function setActiveView(name) {
   [mainView, historyView, settingsView, aboutView].forEach((view) => view?.classList.remove("view-active"));
   let activeView = mainView;
-  const shouldLockScroll = name === "about" || name === "settings";
+  const shouldLockScroll = name === "about";
   document.body.classList.toggle("view-scroll-locked", shouldLockScroll);
   if (name === "history") {
     historyView.classList.add("view-active");

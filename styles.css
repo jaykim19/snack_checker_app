@@ -568,6 +568,7 @@ body::before {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+  margin-top: 10px
 }
 
 button {
@@ -933,6 +934,7 @@ select:focus {
   .period-nav,
   .summary-grid {
     grid-template-columns: 1fr;
+    margin-top: 10px;
   }
 }
 
