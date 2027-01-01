@@ -20,7 +20,7 @@ const KST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   weekday: "short",
 });
-const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger", "sheep", "pig", "sheep3d"];
+const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger", "sheep", "pig", "sheep3d", "pig3d"];
 const MIN_DAYS_FOR_WEEKDAY_HABIT = 7;
 const MIN_SNACKS_FOR_TIME_HABIT = 3;
 const TIME_SLOTS = [
@@ -83,7 +83,8 @@ const characterLabels = {
   tiger: "타로",
   sheep: "미미",
   pig: "찡찡이",
-  sheep3d: "미미 (3D, 27년버전)",
+  pig3d: "찡찡이 (3D)",
+  sheep3d: "붉은 양 미미 (3D)",
 };
 
 const CAT_IMAGE_LEVEL_THRESHOLDS = [
@@ -484,7 +485,7 @@ function setActiveView(name) {
     activeView = mainView;
   }
   resetScrollToTop(activeView);
-  if (activeView !== mainView && activeView !== settingsView) mimiView.update(null);
+  if (activeView !== mainView && activeView !== settingsView) character3DView.update(null);
 }
 
 function resetScrollToTop(view) {
@@ -634,7 +635,7 @@ function renderMain() {
   snackMessage.innerHTML = `${escapeHtml(levelMessages[level])}<br>${highlightGoalToken(goalMessage, goalToken)}`;
   characterImage.src = buildCharacterSvgDataUri(count, type);
   if (mainView.classList.contains("view-active")) {
-    mimiView.update(type === "sheep3d" ? characterImage : null, count);
+    character3DView.update(characterImage, count, type);
   }
   characterImage.alt = `${characterLabels[type]} 캐릭터`;
   decreaseBtn.disabled = count === 0;
@@ -761,7 +762,7 @@ function buildCharacterSvgDataUri(count, rawType) {
   if (type === "sheep") {
     return getSheepImagePathByCount(count);
   }
-  if (type === "pig") {
+  if (type === "pig" || type === "pig3d") {
     return getPigImagePathByCount(count);
   }
   if (type === "sheep3d") {
@@ -1479,6 +1480,6 @@ function updateSettingsCharacterPreview(type) {
   settingsCharacterPreview.alt = characterLabels[safeType] + " 미리보기";
   settingsCharacterPreview.src = buildCharacterSvgDataUri(currentCount, safeType);
   if (settingsView.classList.contains("view-active")) {
-    mimiView.update(safeType === "sheep3d" ? settingsCharacterPreview : null, currentCount);
+    character3DView.update(settingsCharacterPreview, currentCount, safeType);
   }
 }
