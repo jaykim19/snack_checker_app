@@ -1,28 +1,39 @@
 // Both characters use one WebGL context, even when switching previews.
 const character3DView = (() => {
   let view, loading, target, count, type;
+  function load() {
+    if (!loading) {
+      loading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "./vendor/three-mimi.min.js";
+        script.onerror = reject;
+        script.onload = resolve;
+        document.head.append(script);
+      }).then(() => {
+        view = createCharacterView(window.MimiThree);
+        if (target) view.show(target, count, type);
+        return view;
+      }).catch(error => {
+        loading = null;
+        throw error;
+      });
+    }
+    return loading;
+  }
+  function supports(type) {
+    return type === "sheep3d" || type === "pig3d";
+  }
   function update(image, snacks, character) {
     type = character;
-    target = type === "sheep3d" || type === "pig3d" ? image : null;
+    target = supports(type) ? image : null;
     count = snacks;
     if (view) return view.show(target, count, type);
-    if (!target || loading) return;
-    loading = true;
-    const script = document.createElement("script");
-    script.src = "./vendor/three-mimi.min.js";
-    script.onerror = () => { loading = false; };
-    script.onload = () => {
-      loading = false;
-      try {
-        view = createCharacterView(window.MimiThree);
-        view.show(target, count, type);
-      } catch (error) {
-        console.warn("3D ??? ??", error);
-      }
-    };
-    document.head.append(script);
+    if (target && !loading) load().catch(error => console.warn("3D 캐릭터 로드 실패", error));
   }
-  return { update };
+  async function snapshot(type, count, size) {
+    return (await load()).snapshot(type, count, size);
+  }
+  return { update, supports, snapshot };
 })();
 
 function createCharacterView(T) {
@@ -74,10 +85,43 @@ function createCharacterView(T) {
     last = performance.now()-40;
     frame = requestAnimationFrame(draw);
   }
+  function getModel(type) {
+    if (!models.has(type)) models.set(type, createAnimal(T, type === "pig3d", reduced));
+    return models.get(type);
+  }
+  function getGrowth(type, count) {
+    const thresholds = type === "pig3d" ? PIG_IMAGE_LEVEL_THRESHOLDS : SHEEP_IMAGE_LEVEL_THRESHOLDS;
+    return (getImageLevelByThresholds(count, thresholds) - 1) / (MAX_AVAILABLE_IMAGE_LEVEL - 1);
+  }
+  function snapshot(type, count, size) {
+    if (renderer.getContext().isContextLost()) throw new Error("WebGL context lost");
+    const animal = getModel(type);
+    const copy = document.createElement("canvas");
+    copy.width = copy.height = size;
+    const previousSize = canvas.width;
+    try {
+      if (model && model !== animal) scene.remove(model.group);
+      if (model !== animal) scene.add(animal.group);
+      renderer.setSize(size, size, false);
+      animal.still(getGrowth(type, count));
+      renderer.render(scene, camera);
+      // Copy before WebGL clears its drawing buffer.
+      copy.getContext("2d").drawImage(canvas, 0, 0);
+      return copy;
+    } finally {
+      if (animal !== model) {
+        scene.remove(animal.group);
+        if (model) scene.add(model.group);
+      }
+      renderer.setSize(previousSize, previousSize, false);
+      if (image) {
+        model.animate(0, growth);
+        renderer.render(scene, camera);
+      }
+    }
+  }
   function show(next, count, type) {
-    const pig = type === "pig3d";
-    const level = getImageLevelByThresholds(count, pig ? PIG_IMAGE_LEVEL_THRESHOLDS : SHEEP_IMAGE_LEVEL_THRESHOLDS);
-    const target = (level - 1) / (MAX_AVAILABLE_IMAGE_LEVEL - 1);
+    const target = next ? getGrowth(type, count) : 0;
     const same = image === next && (!next || model === models.get(type));
     if (same && goal === target) return;
     goal = target;
@@ -91,8 +135,7 @@ function createCharacterView(T) {
     cancelAnimationFrame(frame);
     if (!image) return;
     if (model) scene.remove(model.group);
-    if (!models.has(type)) models.set(type, createAnimal(T, pig, reduced));
-    model = models.get(type);
+    model = getModel(type);
     scene.add(model.group);
     canvas.setAttribute("aria-label", characterLabels[type]);
     growth = goal;
@@ -118,7 +161,7 @@ function createCharacterView(T) {
     visible = entry.isIntersecting;
     restart();
   }).observe(canvas);
-  return { show };
+  return { show, snapshot };
 }
 
 function createAnimal(T, pig, reduced) {
@@ -365,6 +408,10 @@ function createAnimal(T, pig, reduced) {
   }
 
   const brown = 0x61301e;
+  const smile = group(head);
+  const mouth = group(head,0,pig ? -26 : -21,pig ? 43.5 : 47.5);
+  oval(mouth,0x55232a,0,0,0,5.6,5,1.6);
+  oval(mouth,0xff8789,0,-2.6,1.3,3.6,1.7,.65);
   if (pig) {
     const snout = group(head,0,-14,49);
     const nose = oval(snout,0xff9086,0,0,0,13.1,9,6.7);
@@ -379,7 +426,7 @@ function createAnimal(T, pig, reduced) {
     for (const s of [-1,1]) {
       oval(snout,0xb95450,s*5.4,.1,6.1,1.7,2.65,.8,s*.23);
     }
-    tube(head,brown,[[-7,-24,43.4],[-4,-26,43],[0,-26.6,42.7],
+    tube(smile,brown,[[-7,-24,43.4],[-4,-26,43],[0,-26.6,42.7],
       [4,-26,43],[7,-24,43.4]],.73);
     tube(head,skinTone,[[6,39,18],[2,45,17],[-4,50,14],[-3,54,11],[2,56,10]],6,.36);
     tube(head,skinTone,[[-2,39,21],[-10,43,18],[-13,49,14]],4.7,.4);
@@ -388,7 +435,7 @@ function createAnimal(T, pig, reduced) {
   }
   function addSheepFeatures() {
     oval(head,0xb66352,0,-14,49,4.9,2.75,2);
-    tube(head,brown,[[-8,-19,47],[-4,-20.6,47.2],[0,-21,47.4],
+    tube(smile,brown,[[-8,-19,47],[-4,-20.6,47.2],[0,-21,47.4],
       [4,-20.6,47.2],[8,-19,47]],.78);
     // Soft curled fringe around the forehead.
     for (let i=-3; i<=3; i++) {
@@ -517,8 +564,13 @@ function createAnimal(T, pig, reduced) {
   }
 
   // Advance only on visible animation frames. Alternate gestures with a quiet pause.
-  let gesture = "tilt";
-  let gestureTime = -5 - Math.random()*3;
+  const gestures = [
+    {name:"tilt", duration:2.2},
+    {name:"greet", duration:1.8},
+    {name:"yawn", duration:3.2}
+  ];
+  let gestureIndex = 0;
+  let gestureTime = -4 - Math.random()*2;
   let tiltSide = 1;
   let elapsed = 0, blinkTime = -2.6;
   function smooth(value) {
@@ -533,16 +585,31 @@ function createAnimal(T, pig, reduced) {
     blinkTime += seconds;
     if (blinkTime > .26) blinkTime = -2.8-Math.random()*3.1;
     gestureTime += seconds;
-    const duration = gesture === "tilt" ? 2.2 : 1.8;
-    if (gestureTime >= duration) {
-      gesture = gesture === "tilt" ? "greet" : "tilt";
-      gestureTime = -14 - Math.random()*10;
-      if (gesture === "tilt") tiltSide *= -1;
+    if (gestureTime >= gestures[gestureIndex].duration) {
+      gestureIndex = (gestureIndex+1)%gestures.length;
+      gestureTime = -10 - Math.random()*7;
+      if (gestureIndex === 0) tiltSide *= -1;
     }
-    return envelope(gestureTime,duration,.61,.95);
+    return envelope(gestureTime,gestures[gestureIndex].duration,.61,.95);
   }
 
-  function pose(t,progress,amount) {
+  // Aim the hoof in shoulder space so it follows the moving jaw at every size.
+  const target = new T.Vector3(), hoofAxis = new T.Vector3();
+  const raised = head.quaternion.clone();
+  function coverMouth(arm, elbow, amount) {
+    arm.position.x *= 1-(pig ? .18 : .32)*amount;
+    arm.position.y += (pig ? 6 : 12)*amount;
+    arm.position.z += (pig ? 3 : 7)*amount;
+    head.localToWorld(target.copy(mouth.position).add(hoofAxis.set(4,-3,10)));
+    shoulders.worldToLocal(target).sub(arm.position);
+    const z = (elbow.position.z+3)*arm.scale.z;
+    const length = Math.sqrt(target.lengthSq()-z*z);
+    arm.scale.y += (length/(14-elbow.position.y)-arm.scale.y)*amount;
+    raised.setFromUnitVectors(hoofAxis.set(0,-length,z).normalize(),target.normalize());
+    arm.quaternion.slerp(raised,amount);
+  }
+
+  function pose(t,progress,amount,still = false) {
     // Keep the pig's vertical growth in step with its cheeks and belly.
     const growth = pig ? progress : progress*(2-progress);
     // Keep facial features close in size while the cheeks fill out above the shoulders.
@@ -552,15 +619,21 @@ function createAnimal(T, pig, reduced) {
     head.position.set(0,(38-3*growth)*headSize,5+11*progress);
     face.morphTargetInfluences[0] = progress;
     // Legs initiate the weight shift. Shoulders, neck and ears settle in turn.
+    const {name:gesture,duration} = gestures[gestureIndex];
     const tilting = gesture === "tilt";
-    const duration = tilting ? 2.2 : 1.8;
     const delayed = delay => amount ? envelope(gestureTime-delay,duration-delay,.57,.95-1.55*delay) : 0;
     const shift = tilting ? tiltSide*amount : 0;
     const lean = tilting ? tiltSide*delayed(.09) : 0;
     const tilt = tilting ? tiltSide*delayed(.19) : 0;
-    const greet = tilting ? 0 : amount;
-    const bow = tilting ? 0 : delayed(.16);
-    const follow = delayed(.31);
+    const greet = gesture === "greet" ? amount : 0;
+    const bow = greet ? delayed(.16) : 0;
+    const cover = gesture === "yawn" && amount ? envelope(gestureTime,duration,.86,.84) : 0;
+    const yawn = cover ? envelope(gestureTime-.38,2.38,.78,.69) : 0;
+    const follow = cover ? 0 : delayed(.31);
+    smile.scale.x = 1-.48*smooth(yawn*5);
+    mouth.visible = yawn > .01;
+    smile.visible = yawn < .16;
+    mouth.scale.y = Math.max(.01,yawn);
     const phase = t*1.63+.14*Math.sin(t*.76);
     const breath = Math.sin(phase), lift = 1.16*Math.sin(phase-.24);
     // Anchor the torso to the face, allowing for the extra width of the fleece.
@@ -581,13 +654,13 @@ function createAnimal(T, pig, reduced) {
     shoulders.position.set(0,52+growth*6+lift,0);
     shoulders.rotation.z = .04*lean;
     neck.position.set(0,68+growth*8+lift,0);
-    neck.rotation.set(.012+.016*breath+.133*bow,
+    neck.rotation.set(.012+.016*breath+.133*bow-.105*yawn,
       .032*Math.sin(t*1.12)-.033*tilt, .021*Math.sin(t*.82)+.117*tilt);
     fitNeck(progress);
     tail.position.x = width*.97;
     tail.position.y = 11+growth*3+breath;
     if (pig) tail.rotation.z = .14*Math.sin(phase*2)+.28*greet;
-    const blink = reduced.matches ? 0 : Math.max(envelope(blinkTime,.26,.09,.14),
+    const blink = still || reduced.matches ? 0 : Math.max(envelope(blinkTime,.26,.09,.14),smooth(yawn*1.8),
       greet ? envelope(gestureTime-.47,.68,.16,.21) : 0);
     for (const {s,eye,iris,closed,arm,elbow,ear,foot,hip,leg} of limbs) {
       eye.visible = blink < .82;
@@ -599,17 +672,19 @@ function createAnimal(T, pig, reduced) {
       const lag = follow-(tilting ? Math.abs(tilt) : bow);
       ear.rotation.z = s*((pig ? -.08 : .69)+.032*Math.sin(phase-.55+s*.13)-.11*greet)
         + (tilting ? tiltSide*.23*lag-.07*tilt : 0);
-      ear.rotation.x = .035*Math.sin(phase-.7)+.12*bow+.15*lag;
+      ear.rotation.x = .035*Math.sin(phase-.7)+.12*bow+.15*lag-.12*yawn;
       ear.rotation.y = -s*.24;
       // Bring the hooves together in front of the belly at every growth stage.
       const reach = pig ? width*(.72-.10*progress) : width*.72-3*progress*greet;
       const shoulderDepth = pig ? depth*.84-5-3*greet : depth*.76+4*greet;
       arm.position.set(s*reach,0,shoulderDepth);
+      arm.rotation.y = 0;
       arm.rotation.z = -s*(.43+.018*breath+(pig ? .25 : .18)*progress*greet)-.10*lean;
       arm.rotation.x = (pig ? -.64 : -.49)-.52*greet+.017*Math.sin(phase-.38)+s*.105*lean;
       elbow.rotation.x = -.32*bow+s*.13*tilt;
       elbow.rotation.z = -.085*tilt;
       arm.scale.setScalar(1+.12*growth);
+      if (s === 1 && cover) coverMouth(arm,elbow,cover);
       foot.position.x = hip.position.x = s*stance;
       foot.scale.set(1+.2*growth,1,1+.16*growth);
       const load = greet+Math.max(0,-s*shift)*.65;
@@ -622,5 +697,5 @@ function createAnimal(T, pig, reduced) {
     const amount = reduced.matches ? 0 : advanceGesture(seconds);
     pose(reduced.matches ? 0 : elapsed, progress, amount);
   }
-  return { group: scene, animate };
+  return { group: scene, animate, still: progress => pose(0,progress,0,true) };
 }

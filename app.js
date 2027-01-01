@@ -762,12 +762,13 @@ function buildCharacterSvgDataUri(count, rawType) {
   if (type === "sheep") {
     return getSheepImagePathByCount(count);
   }
-  if (type === "pig" || type === "pig3d") {
+  if (type === "pig") {
     return getPigImagePathByCount(count);
   }
-  if (type === "sheep3d") {
-    const imageLevel = getImageLevelByThresholds(count, SHEEP_IMAGE_LEVEL_THRESHOLDS);
-    return `images/characters/sheep3d/mimi_lv${imageLevel}.png?v=2027red`;
+  if (character3DView.supports(type)) {
+    const thresholds = type === "pig3d" ? PIG_IMAGE_LEVEL_THRESHOLDS : SHEEP_IMAGE_LEVEL_THRESHOLDS;
+    const imageLevel = getImageLevelByThresholds(count, thresholds);
+    return `images/characters/rendered/${type}-${imageLevel}.webp`;
   }
   const palette = characterPalettes[type];
   const level = getCharacterLevel(count);
@@ -1269,11 +1270,26 @@ function getHabitShareContent(summary) {
   return {
     title: `${name}${particle} 함께한 ${summary.dayCount}일`,
     rows,
-    imageSrc: buildCharacterSvgDataUri(Math.round(summary.average), type),
+    type,
+    count: Math.round(summary.average),
   };
 }
 
-async function createHabitImage({ title, rows, imageSrc }) {
+async function getHabitCharacter(type, count, size) {
+  if (character3DView.supports(type)) {
+    try {
+      return await character3DView.snapshot(type, count, size);
+    } catch (error) {
+      console.warn("3D 공유 이미지 생성 실패", error);
+    }
+  }
+  const image = new Image();
+  image.src = buildCharacterSvgDataUri(count, type);
+  await image.decode();
+  return image;
+}
+
+async function createHabitImage({ title, rows, type, count }) {
   const width = 1080;
   const imageSize = 480;
   const rowHeight = 104;
@@ -1286,10 +1302,8 @@ async function createHabitImage({ title, rows, imageSrc }) {
   const titleFont = '64px "Jua", sans-serif';
   const labelFont = '500 38px "IBM Plex Sans KR", sans-serif';
   const valueFont = '700 42px "IBM Plex Sans KR", sans-serif';
-  const character = new Image();
-  character.src = imageSrc;
-  await Promise.all([
-    character.decode(),
+  const [character] = await Promise.all([
+    getHabitCharacter(type, count, imageSize),
     // 글꼴을 못 불러와도 기본 글꼴로 이미지를 만든다.
     Promise.all([
       document.fonts.load(titleFont, `${title}나의 간식 습관`),
