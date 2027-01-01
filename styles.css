@@ -423,10 +423,23 @@ body::before {
   box-shadow: 0 8px 20px rgba(80, 51, 30, 0.08);
 }
 
-#characterImage {
-  max-width: 290px;
+#characterImage,
+.mimi-main {
+  display: block;
+  margin-inline: auto;
   width: 100%;
+  max-width: 290px;
   height: auto;
+}
+
+#characterImage[hidden],
+.mimi-main[hidden],
+#settingsCharacterPreview[hidden],
+.mimi-preview[hidden] {
+  display: none;
+}
+
+#characterImage {
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.08));
   transform-origin: center 80%;
 }
@@ -908,7 +921,8 @@ select:focus {
   margin-top: 16px;
 }
 
-#settingsCharacterPreview {
+#settingsCharacterPreview,
+.mimi-preview {
   display: block;
   margin: 4px auto 10px;
   max-width: 170px;

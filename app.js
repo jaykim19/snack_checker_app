@@ -20,7 +20,7 @@ const KST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   weekday: "short",
 });
-const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger", "sheep", "pig"];
+const CHARACTER_TYPES = ["cat", "hamster", "dog", "joy", "kai", "monkey", "tiger", "sheep", "pig", "sheep3d"];
 const MIN_DAYS_FOR_WEEKDAY_HABIT = 7;
 const MIN_SNACKS_FOR_TIME_HABIT = 3;
 const TIME_SLOTS = [
@@ -83,6 +83,7 @@ const characterLabels = {
   tiger: "타로",
   sheep: "미미",
   pig: "찡찡이",
+  sheep3d: "미미 (3D)",
 };
 
 const CAT_IMAGE_LEVEL_THRESHOLDS = [
@@ -381,7 +382,7 @@ function isValidBackup(backup) {
   if (!isRecord(history) || !isRecord(snackTimes) || !isRecord(settings)) return false;
   const { dailyGoal, characterType, theme } = settings;
   if (!Number.isInteger(dailyGoal) || dailyGoal < 0 || dailyGoal > MAX_DAILY_GOAL ||
-      !CHARACTER_TYPES.includes(characterType) || !["light", "dark"].includes(theme)) {
+      !CHARACTER_TYPES.includes(migrateCharacterType(characterType)) || !["light", "dark"].includes(theme)) {
     return false;
   }
   for (const [day, count] of Object.entries(history)) {
@@ -483,6 +484,7 @@ function setActiveView(name) {
     activeView = mainView;
   }
   resetScrollToTop(activeView);
+  if (activeView !== mainView && activeView !== settingsView) mimiView.update(null);
 }
 
 function resetScrollToTop(view) {
@@ -509,7 +511,12 @@ function clampNumber(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function sanitizeCharacterType(type) {
+function migrateCharacterType(type) {
+  return type === "dragon" ? "sheep3d" : type;
+}
+
+function sanitizeCharacterType(rawType) {
+  const type = migrateCharacterType(rawType);
   return CHARACTER_TYPES.includes(type) ? type : DEFAULT_SETTINGS.characterType;
 }
 
@@ -626,6 +633,9 @@ function renderMain() {
   countLabel.textContent = `${count}회`;
   snackMessage.innerHTML = `${escapeHtml(levelMessages[level])}<br>${highlightGoalToken(goalMessage, goalToken)}`;
   characterImage.src = buildCharacterSvgDataUri(count, type);
+  if (mainView.classList.contains("view-active")) {
+    mimiView.update(type === "sheep3d" ? characterImage : null, count);
+  }
   characterImage.alt = `${characterLabels[type]} 캐릭터`;
   decreaseBtn.disabled = count === 0;
   document.getElementById("increaseBtn").disabled = count >= MAX_DAILY_SNACK_COUNT;
@@ -753,6 +763,10 @@ function buildCharacterSvgDataUri(count, rawType) {
   }
   if (type === "pig") {
     return getPigImagePathByCount(count);
+  }
+  if (type === "sheep3d") {
+    const imageLevel = Math.min(8, Math.max(0, Math.floor(count))) + 1;
+    return `images/characters/sheep3d/mimi_lv${imageLevel}.png`;
   }
   const palette = characterPalettes[type];
   const level = getCharacterLevel(count);
@@ -1462,5 +1476,9 @@ function getKSTDateParts(date = new Date()) {
 function updateSettingsCharacterPreview(type) {
   const safeType = sanitizeCharacterType(type);
   const currentCount = getTodayCount();
+  settingsCharacterPreview.alt = characterLabels[safeType] + " 미리보기";
   settingsCharacterPreview.src = buildCharacterSvgDataUri(currentCount, safeType);
+  if (settingsView.classList.contains("view-active")) {
+    mimiView.update(safeType === "sheep3d" ? settingsCharacterPreview : null, currentCount);
+  }
 }
