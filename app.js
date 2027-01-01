@@ -83,7 +83,7 @@ const characterLabels = {
   tiger: "타로",
   sheep: "미미",
   pig: "찡찡이",
-  sheep3d: "미미 (3D)",
+  sheep3d: "미미 (3D, 27년버전)",
 };
 
 const CAT_IMAGE_LEVEL_THRESHOLDS = [
@@ -765,8 +765,8 @@ function buildCharacterSvgDataUri(count, rawType) {
     return getPigImagePathByCount(count);
   }
   if (type === "sheep3d") {
-    const imageLevel = Math.min(8, Math.max(0, Math.floor(count))) + 1;
-    return `images/characters/sheep3d/mimi_lv${imageLevel}.png`;
+    const imageLevel = getImageLevelByThresholds(count, SHEEP_IMAGE_LEVEL_THRESHOLDS);
+    return `images/characters/sheep3d/mimi_lv${imageLevel}.png?v=2027red`;
   }
   const palette = characterPalettes[type];
   const level = getCharacterLevel(count);

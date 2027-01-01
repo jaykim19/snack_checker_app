@@ -15,7 +15,7 @@ const mimiView = (() => {
         model = createMimi(window.MimiThree);
         model.show(target, count);
       } catch (error) {
-        console.warn("미미 (3D) 3D 초기화 실패", error);
+        console.warn("미미 3D 초기화 실패", error);
       }
     };
     document.head.append(script);
@@ -27,7 +27,7 @@ function createMimi(T) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const canvas = renderer.domElement;
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "미미 (3D)");
+  canvas.setAttribute("aria-label", characterLabels.sheep3d);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
 
@@ -51,7 +51,7 @@ function createMimi(T) {
   rim.position.set(120, 170, -160);
   scene.add(rim);
 
-  const wool = 0xffecd3, skinTone = 0xffd4a8, hoof = 0x75422f;
+  const wool = 0xe03940, skinTone = 0xffd4a8, hoof = 0x75422f;
   // A fine, fixed grain in UV space moves with the skin, even during growth.
   const skin = document.createElement("canvas");
   skin.width = 512;
@@ -141,7 +141,6 @@ function createMimi(T) {
     obj.geometry = new T.SphereGeometry(1, segments, segments*.75);
     obj.geometry.setAttribute("color", new T.Float32BufferAttribute(
       new Float32Array(obj.geometry.attributes.position.count * 3), 3));
-    obj.material.color.set(0xffffff);
     obj.material.vertexColors = true;
     const {position, color} = obj.geometry.attributes;
     for (let i=0; i<position.count; i++) {
@@ -158,7 +157,7 @@ function createMimi(T) {
       const scale = 1 + fluff*tuft*(1+.16*Math.sin(13*u+7*v-5*w));
       const light = (.83 + .17*tuft) * (1 - .14*Math.max(0,-v));
       position.setXYZ(i,u*scale,v*scale,w*scale);
-      color.setXYZ(i,light,light*.89,light*.75);
+      color.setXYZ(i,light,light,light);
     }
     obj.geometry.computeVertexNormals();
     return obj;
@@ -184,6 +183,23 @@ function createMimi(T) {
     if (z>0) cheeks.setZ(i,z+.085*Math.exp(-((x/.33)**2+((y+.31)/.3)**2)));
   }
   face.geometry.computeVertexNormals();
+  // Shape the lower face separately so the eyes, nose and smile stay in place.
+  const fullFace = face.geometry.clone();
+  const jaw = fullFace.attributes.position;
+  for (let i=0; i<jaw.count; i++) {
+    const x = cheeks.getX(i), y = cheeks.getY(i), z = cheeks.getZ(i);
+    const cheek = Math.exp(-(((y+.45)/.35)**2));
+    const chin = smooth((-y-.42)/.54);
+    const fold = Math.exp(-(((y+.72)/.15)**2)) * (1-x*x);
+    jaw.setXYZ(i,
+      x*(1+.15*cheek+.17*chin),
+      y-.15*chin,
+      z*(1+.31*chin+.12*cheek*x*x+.13*fold));
+  }
+  fullFace.computeVertexNormals();
+  face.geometry.morphAttributes.position = [jaw];
+  face.geometry.morphAttributes.normal = [fullFace.attributes.normal];
+  face.updateMorphTargets();
   const brown = 0x61301e;
   oval(head,0xb66352,0,-14,49,4.9,2.75,2);
   tube(head,brown,[[0,-15,49],[0,-17,48.4],[0,-19,47.4]],.73);
@@ -209,7 +225,7 @@ function createMimi(T) {
   }
   const limbs = [-1,1].map(s=>{
     const ear = group(head,s*43,9,-2);
-    // Shape a cupped ear with a continuous cream rim and pink interior.
+    // Shape a cupped ear with a wool rim and pink interior.
     const shell = oval(ear,wool,0,-19,0,14,27,10);
     paint(shell,0xffab90,(x,y,z) => z<=0 ? 0 :
       Math.min(1,Math.max(0,(z-.53)*3.3))*(.8-.16*y), 64);
@@ -317,7 +333,10 @@ function createMimi(T) {
     return envelope(gestureTime,duration,.61,.95);
   }
 
-  function pose(t,growth,amount) {
+  function pose(t,progress,amount) {
+    const growth = progress*(2-progress);
+    face.morphTargetInfluences[0] = progress;
+    head.scale.set(1+.16*progress,1+.05*progress,1+.12*progress);
     // Legs initiate the weight shift. Shoulders, neck and ears settle in turn.
     const tilting = gesture === "tilt";
     const duration = tilting ? 2.2 : 1.8;
@@ -330,11 +349,11 @@ function createMimi(T) {
     const follow = delayed(.31);
     const phase = t*1.63+.14*Math.sin(t*.76);
     const breath = Math.sin(phase), lift = 1.16*Math.sin(phase-.24);
-    const width = (31+growth*35)*(1+breath*.009);
-    const depth = 29+growth*20;
+    const width = (31+progress*52)*(1+breath*.009);
+    const depth = 29+progress*29;
     root.position.y = 6-8*growth;
     shadow.position.y = root.position.y;
-    const stance = 15+growth*15;
+    const stance = 15+progress*19;
     const settle = 1.8*Math.abs(shift)+4.2*greet;
     pelvis.position.set(-(4+growth)*shift,38-settle,-2.6*greet);
     pelvis.rotation.z = .052*shift;
@@ -374,17 +393,18 @@ function createMimi(T) {
       const load = greet+Math.max(0,-s*shift)*.65;
       bendLeg(leg,hip,foot,load);
     }
-    shadow.scale.set(124+growth*80,19,1);
+    shadow.scale.set(124+progress*112,19,1);
   }
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let image, frame, last = 0, growth = 0, goal = 0, visible = true;
   function draw(now) {
     if (!image || document.hidden || !visible || renderer.getContext().isContextLost()) return;
-    if (reduced.matches || now-last >= 32) {
+    if (reduced.matches || Math.abs(goal-growth) > .001 || now-last >= 32) {
       const dt = Math.min(100, now-last);
       last = now;
-      growth = reduced.matches ? goal : goal + (growth-goal)*Math.exp(-dt/165);
+      growth = reduced.matches || Math.abs(goal-growth)<.001
+        ? goal : goal + (growth-goal)*Math.exp(-dt/145);
       const amount = reduced.matches ? 0 : advanceGesture(dt/1000);
       pose(reduced.matches ? 0 : elapsed, growth, amount);
       renderer.render(scene, camera);
@@ -398,7 +418,10 @@ function createMimi(T) {
     frame = requestAnimationFrame(draw);
   }
   function show(next, count) {
-    goal = Math.min(8, Math.max(0, count || 0))/8;
+    const level = getImageLevelByThresholds(count, SHEEP_IMAGE_LEVEL_THRESHOLDS);
+    const target = (level - 1) / (MAX_AVAILABLE_IMAGE_LEVEL - 1);
+    if (image === next && goal === target) return;
+    goal = target;
     if (image === next) {
       if (image && reduced.matches) restart();
       return;
