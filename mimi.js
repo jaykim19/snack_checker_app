@@ -429,10 +429,10 @@ function createAnimal(T, pig, reduced) {
       // Fold the upper rim forward over the hollow of the ear.
       tube(ear,skinTone,[[-s*7,12,2],[s*4,21,6],[s*14,18,10],
         [s*23,9,13],[s*32,5,9]],5.4,5.9);
-      tube(head,0x994c42,[[s*19,17,41],[s*24,18,39],[s*30,14,37]],1.48,.66);
+      tube(head,0x994c42,[[s*20,17.4,40.6],[s*24,18,39],[s*29,14.8,37.4]],1.48,.66);
     } else {
       oval(head,0xe6ad72,s*33,39,6,5.3,10,5,-s*.45);
-      tube(head,0x935735,[[s*14,7,42],[s*19,9,40],[s*24,7,37]],1.4,.9);
+      tube(head,0x935735,[[s*15,7.5,41.6],[s*19,9,40],[s*23,7.5,37.6]],1.4,.9);
     }
     const eye = pig ? group(head,s*22,-3,43) : group(head,s*19,-5,43);
     if (pig) eye.scale.x = 1.08;
@@ -565,7 +565,7 @@ function createAnimal(T, pig, reduced) {
     const breath = Math.sin(phase), lift = 1.16*Math.sin(phase-.24);
     // Anchor the torso to the face, allowing for the extra width of the fleece.
     const faceRadius = face.scale.x*head.scale.x;
-    const belly = faceRadius*(.79+(pig ? .39 : .27)*progress);
+    const belly = faceRadius*(.88+(pig ? .44 : .31)*progress);
     const width = belly*(1+breath*.009);
     const depth = belly*(.94-.08*progress);
     root.position.y = 6-5*growth;
@@ -576,7 +576,7 @@ function createAnimal(T, pig, reduced) {
     pelvis.rotation.z = .052*shift;
     spine.rotation.set(.107*bow,.026*Math.sin(t*.87)-.048*lean,.055*lean);
     body.position.y = 29+growth*3+lift*.5;
-    const height = 39+growth*(pig ? 9 : 7);
+    const height = 42+growth*(pig ? 9 : 7);
     body.scale.set(width,height+lift*.5-.35*settle,depth+breath*.65);
     shoulders.position.set(0,52+growth*6+lift,0);
     shoulders.rotation.z = .04*lean;
